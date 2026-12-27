@@ -1,32 +1,63 @@
+<div align="center">
+
+<img src="docs/icon.png" width="128" alt="Pult icon: a remote control with a terminal on its screen">
+
 # Pult
 
-Claude Code on your Mac, driven from your iPhone. A native SwiftUI app that connects over SSH.
+**Claude Code on your Mac, driven from your iPhone.**
 
-**Status: early.** It works in the iOS simulator. It has not been tested on a real iPhone yet, and voice input, the camera and the QR scanner are untested.
+Start a task by voice, watch Claude work, open the result. Your Mac does the work, the phone is the remote.
+
+![iOS 17+](https://img.shields.io/badge/iOS-17%2B-FF7A1A) ![SwiftUI](https://img.shields.io/badge/SwiftUI-native-FF7A1A) ![License: MIT](https://img.shields.io/badge/license-MIT-FF7A1A)
+
+<table>
+  <tr>
+    <td><img src="docs/projects.png" width="250" alt="List of projects with the state of Claude in each"></td>
+    <td><img src="docs/claude.png" width="250" alt="Claude Code fixing a bug in the terminal"></td>
+    <td><img src="docs/result.png" width="250" alt="The page Claude has just made, open in the app"></td>
+  </tr>
+  <tr>
+    <td align="center">What Claude is doing in each project</td>
+    <td align="center">The real Claude Code, not a copy</td>
+    <td align="center">The page it has just made</td>
+  </tr>
+</table>
+
+</div>
 
 ## What it does
 
-- Lists the projects in a folder on the Mac and shows what Claude is doing in each.
-- Opens Claude Code in a terminal. [Herdr](https://herdr.dev) keeps it running on the Mac when the phone disconnects.
-- Sends text, voice, photos and files, with a separate draft for each project.
-- Shows the results: documents, HTML pages and sites running on the Mac's `localhost`.
-- Turns speech into text with Whisper on the Mac. Recordings go only to the Mac and are deleted after recognition.
-- Pairs by QR code.
+- **All your projects.** Lists the projects in a folder on the Mac and shows where Claude is working, waiting for you or done.
+- **Keeps going without you.** [Herdr](https://herdr.dev) keeps Claude running on the Mac when the phone disconnects. Come back to the same conversation.
+- **Voice.** Speech becomes text with Whisper on the Mac. Recordings go only to the Mac and are deleted after recognition.
+- **Photos and files.** Send Claude a photo or a document. Each project has its own unsent draft.
+- **Results.** Opens documents, HTML pages and sites running on the Mac's `localhost`.
+- **Pairing by QR code.** No keys to copy by hand.
+
+## Setup
+
+You need macOS with Remote Login turned on, Xcode, Claude Code, and Herdr (`brew install herdr`).
+
+1. Open `Pult.xcodeproj`, choose your signing team and run the app on your iPhone. If Xcode asks for the Metal toolchain, run `xcodebuild -downloadComponent MetalToolchain`.
+2. On the Mac, run `tools/pair.swift` and scan the code.
+3. For dictation, run `tools/whisper.sh` on the Mac. It installs [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and downloads a 574 MB model. Dictation is set to Russian; change `-l ru` and the hint in `Pult/Speech.swift` for another language.
+
+The phone must be able to reach the Mac: the same network, or a private one such as Tailscale.
+
+With a free Apple ID the app has to be reinstalled every 7 days.
 
 ## Security
 
 The app gets the same access to the Mac as your user account over SSH. The phone's private key stays in its Keychain, and the Mac's host key is pinned. The pairing code lasts five minutes and works once. The code has not had an independent security review.
 
-## Setup
+## Status
 
-You need macOS with Remote Login turned on, Xcode 16.3 or later, Claude Code, and Herdr (`brew install herdr`).
+Builds with Xcode 27.3 and runs on an iPhone 16 Pro Max. Young project: expect rough edges. The interface is in Russian for now.
 
-1. Open `Pult.xcodeproj`, choose your signing team and run the app.
-2. On the Mac, run `tools/pair.swift` and scan the code.
-3. For dictation, run `tools/whisper.sh` on the Mac. It installs [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and downloads a 574 MB model.
+## Built with
 
-The phone must be able to reach the Mac: the same network, or a private one such as Tailscale.
+[SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) for the terminal, [Citadel](https://github.com/orlandos-nl/Citadel) for SSH, [Herdr](https://herdr.dev) and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on the Mac.
 
-The interface is in Russian.
+## License
 
-Built with [Citadel](https://github.com/orlandos-nl/Citadel) and [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm).
+[MIT](LICENSE)
