@@ -18,6 +18,7 @@ struct Composer: View {
     @State private var problem: String?
 
     private var project: Project { session.project }
+    private var isShell: Bool { project.tool != nil }
     private var files: [Attachment] { drafts.files[project.name] ?? [] }
     private var text: String { (drafts.texts[project.name] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
     private var ready: Bool { !text.isEmpty || !files.isEmpty }
@@ -95,7 +96,10 @@ struct Composer: View {
                 Button { showFiles = true } label: { Label("Файл", systemImage: "doc") }
             } label: { circle("plus", Color(white: 0.25)) }
                 .accessibilityLabel("Прикрепить")
-            TextField(dictation.stage == .recognizing ? "Распознаю…" : "Сообщение для Claude", text: drafts.text(project), axis: .vertical)
+            TextField(dictation.stage == .recognizing ? "Распознаю…" : isShell ? "Команда" : "Сообщение для Claude",
+                      text: drafts.text(project), axis: .vertical)
+                .autocorrectionDisabled(isShell)
+                .textInputAutocapitalization(isShell ? .never : .sentences)
                 .lineLimit(1...6)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)

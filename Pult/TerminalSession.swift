@@ -53,13 +53,28 @@ final class TerminalSession: NSObject, ObservableObject {
 
     func stop() { task?.cancel() }
 
+    /// Закрывает терминал на компьютере и запускает команду с чистого листа.
+    func restart(_ mac: Mac) async {
+        guard let tool = project.tool else { return }
+        let old = task
+        old?.cancel()
+        await old?.value
+        await mac.close(tool)
+        view.getTerminal().resetToInitialState()
+        start(mac)
+    }
+
     func press(_ bytes: [UInt8]) { input?.yield(.bytes(bytes)) }
 
     /// Файлы кладёт на компьютер, пути и текст вставляет в поле Claude, потом нажимает Enter.
     func submit(_ text: String, _ files: [Attachment], _ mac: Mac) async throws {
         let paths = try await mac.upload(files)
-        var message = text
+        var message = project.tool == nil ? text : plain(text)
         for (file, path) in zip(files, paths) {
+            if project.tool != nil { // терминалу нужен просто путь
+                message += (message.isEmpty ? "" : " ") + quoted(path)
+                continue
+            }
             guard file.isImage else {
                 message += (message.isEmpty ? "" : "\n") + "Файл: \(path)"
                 continue
@@ -70,7 +85,7 @@ final class TerminalSession: NSObject, ObservableObject {
             for _ in 0..<80 where imageLabels().subtracting(before).isEmpty { try await Task.sleep(for: .milliseconds(100)) }
         }
         guard state == .live else { throw Lost() }
-        if !message.isEmpty { paste(paths.isEmpty ? message : " " + message) }
+        if !message.isEmpty { paste(paths.isEmpty || project.tool != nil ? message : " " + message) }
         try await Task.sleep(for: .milliseconds(200))
         press([13])
     }
@@ -91,6 +106,10 @@ final class TerminalSession: NSObject, ObservableObject {
 
     /// Запасной путь без Herdr. С tmux сессия тоже переживает обрыв, а без него после обрыва продолжаем прошлый разговор.
     private func launchCommand() -> String {
+        if let tool = project.tool {
+            let folder = tool.folder == Project.everything ? "" : "/" + quoted(tool.folder)
+            return " cd ~/\(quoted(Mac.folder))\(folder) && clear\n" + (tool.line.isEmpty ? "" : tool.line + "\n")
+        }
         let name = String(project.name.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" })
         let plain = openedBefore ? "claude --continue || claude" : "claude"
         return " cd ~/\(quoted(Mac.folder))/\(quoted(project.name)) && clear && "

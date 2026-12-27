@@ -7,6 +7,8 @@ struct TerminalScreen: View {
     @StateObject private var session: TerminalSession
     @State private var showFiles = UserDefaults.standard.string(forKey: "file") != nil // -file: только для проверки
 
+    @State private var typing = false
+
     init(project: Project) { _session = StateObject(wrappedValue: TerminalSession(project: project)) }
 
     var body: some View {
@@ -22,9 +24,15 @@ struct TerminalScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
+            if session.project.tool?.line.isEmpty == false {
+                Button { Task { await session.restart(mac) } } label: { Image(systemName: "arrow.clockwise") }
+                    .accessibilityLabel("Запустить заново")
+            }
             Button { showFiles = true } label: { Image(systemName: "folder") }.accessibilityLabel("Файлы")
         }
-        .sheet(isPresented: $showFiles) { FilesView(project: session.project) }
+        .sheet(isPresented: $showFiles) { FilesView(project: session.project.place) }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
         .onAppear { session.start(mac) }
         .onDisappear { session.stop() }
         .onChange(of: phase) { _, now in
@@ -47,21 +55,38 @@ struct TerminalScreen: View {
         }
     }
 
-    /// Клавиши, без которых меню Claude Code не пройти, а на клавиатуре телефона их нет.
+    /// Клавиши, которых нет на клавиатуре телефона, а терминалу они нужны. Справа всегда на месте кнопка самой клавиатуры.
     private var keys: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                key("esc", [27])
-                key("↑", [27, 91, 65])
-                key("↓", [27, 91, 66])
-                key("⏎", [13])
-                key("tab", [9])
-                key("⇧tab", [27, 91, 90])
-                key("ctrl-c", [3])
-                key("/", [47])
+        HStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    if session.project.tool != nil { key("ctrl-c", [3]) }
+                    key("esc", [27])
+                    key("↑", [27, 91, 65])
+                    key("↓", [27, 91, 66])
+                    key("⏎", [13])
+                    key("tab", [9])
+                    key("⇧tab", [27, 91, 90])
+                    if session.project.tool == nil { key("ctrl-c", [3]) } else { key("ctrl-d", [4]) }
+                    key("/", [47])
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            Button {
+                if typing {
+                    session.view.window?.endEditing(true) // и из терминала, и из поля сообщения
+                } else {
+                    _ = session.view.becomeFirstResponder()
+                }
+            } label: {
+                Image(systemName: typing ? "keyboard.chevron.compact.down" : "keyboard")
+                    .frame(width: 48, height: 36)
+                    .background(Color(white: typing ? 0.32 : 0.2), in: .rect(cornerRadius: 8))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 8)
+            .accessibilityLabel(typing ? "Убрать клавиатуру" : "Показать клавиатуру")
         }
         .background(Color(white: 0.09))
     }

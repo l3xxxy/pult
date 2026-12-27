@@ -10,6 +10,17 @@ struct ProjectsView: View {
     @State private var invite: Invite?
     @State private var inviteProblem: String?
     @EnvironmentObject private var drafts: Drafts
+    @EnvironmentObject private var tools: Tools
+    @State private var editing: Edit?
+
+    private struct Edit: Identifiable { let tool: Tool?; var id: String { tool?.id ?? "" } }
+
+    /// «Терминал», сохранённые команды и терминалы, открытые в папках проектов.
+    private var lines: [Tool] {
+        let known = [Tool.shell] + tools.saved
+        let extra = mac.projects.filter { !$0.isEverything }.map(Tool.shell(in:)).filter { mac.open[$0.title] != nil }
+        return known + extra
+    }
 
     private var shown: [Project] {
         let single = mac.projects.filter { !$0.isEverything }
@@ -34,6 +45,7 @@ struct ProjectsView: View {
             mac.disconnect()
             Task { await mac.reload() }
         }) { SettingsView { i in Task { try? await Task.sleep(for: .milliseconds(600)); invite = i } } }
+        .sheet(item: $editing) { ToolEditor(old: $0.tool) }
         .onChange(of: phase, initial: true) { _, now in
             if now == .active { Task { await mac.reload() } }
         }
@@ -74,7 +86,7 @@ struct ProjectsView: View {
         // для проверки из командной строки: simctl launch … -open имя_проекта
         .onChange(of: mac.projects) { _, all in
             if path.isEmpty, let name = UserDefaults.standard.string(forKey: "open"),
-               let p = all.first(where: { $0.name == name }) { path = [p] }
+               let p = all.first(where: { $0.name == name }) ?? lines.first(where: { $0.title == name })?.project { path = [p] }
         }
         #endif
     }
@@ -90,11 +102,44 @@ struct ProjectsView: View {
 
     private func link(_ p: Project) -> some View {
         NavigationLink(value: p) { ProjectRow(project: p, status: mac.agents[p.name]?.status, draft: drafts.has(p)) }
+            .contextMenu {
+                Button { path = [Tool.shell(in: p).project] } label: { Label("Терминал в этой папке", systemImage: "terminal") }
+            }
+            .swipeActions(edge: .leading) {
+                Button { path = [Tool.shell(in: p).project] } label: { Label("Терминал", systemImage: "terminal") }.tint(.blue)
+            }
             .swipeActions {
                 if mac.agents[p.name] != nil {
                     Button("Завершить") { closing = p }.tint(.red)
                 }
             }
+    }
+
+    private func link(_ t: Tool) -> some View {
+        NavigationLink(value: t.project) {
+            HStack {
+                Image(systemName: t.line.isEmpty ? "terminal" : "play.rectangle").foregroundStyle(.orange).frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t.title).font(.headline).lineLimit(1)
+                    if !t.line.isEmpty { Text(t.line).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1) }
+                }
+                Spacer()
+                if mac.open[t.title] != nil {
+                    Label("открыт", systemImage: "circle.fill").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+        .swipeActions {
+            if mac.open[t.title] != nil { Button("Завершить") { Task { await mac.close(t) } }.tint(.red) }
+            if tools.saved.contains(t) {
+                Button("Удалить") {
+                    tools.remove(t)
+                    Task { await mac.close(t) }
+                }.tint(.gray)
+                Button("Изменить") { editing = Edit(tool: t) }.tint(.orange)
+            }
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -120,8 +165,12 @@ struct ProjectsView: View {
             List {
                 if search.isEmpty, let all = mac.projects.first(where: \.isEverything) {
                     Section { link(all) }
+                    Section("Терминал и команды") {
+                        ForEach(lines) { link($0) }
+                        Button { editing = Edit(tool: nil) } label: { Label("Добавить команду", systemImage: "plus") }
+                    }
                 }
-                Section { ForEach(shown) { link($0) } }
+                Section("Проекты") { ForEach(shown) { link($0) } }
             }
                 .searchable(text: $search, prompt: "Найти проект")
                 .refreshable { await mac.reload() }

@@ -29,6 +29,7 @@ Start a task by voice, watch Claude work, open the result. Your Mac does the wor
 
 - **All your projects.** Lists the projects in a folder on the Mac and shows where Claude is working, waiting for you or done.
 - **Keeps going without you.** [Herdr](https://herdr.dev) keeps Claude running on the Mac when the phone disconnects. Come back to the same conversation.
+- **Terminal and saved commands.** Open a plain shell, or save a command such as a log tail and start it with one tap.
 - **Voice.** Speech becomes text with Whisper on the Mac. Recordings go only to the Mac and are deleted after recognition.
 - **Photos and files.** Send Claude a photo or a document. Each project has its own unsent draft.
 - **Results.** Opens documents, HTML pages and sites running on the Mac's `localhost`.

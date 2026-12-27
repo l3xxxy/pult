@@ -6,12 +6,15 @@ struct Project: Identifiable, Hashable {
     let name: String
     let changed: Date
     let branch: String
+    var tool: Tool?
     var id: String { name }
 
     /// Вся папка проектов сразу: один Claude видит их все.
     static let everything = "."
     var isEverything: Bool { name == Self.everything }
-    var title: String { isEverything ? "Все проекты" : name }
+    var title: String { tool?.title ?? (isEverything ? "Все проекты" : name) }
+    /// Проект, в чьей папке всё происходит.
+    var place: Project { tool.map { Project(name: $0.folder, changed: changed, branch: "") } ?? self }
 }
 
 /// Одинарные кавычки для shell: имя папки не должно стать командой.
@@ -25,6 +28,8 @@ final class Mac: ObservableObject {
     @Published private(set) var state: State = .idle
     @Published private(set) var projects: [Project] = []
     @Published var agents: [String: Agent] = [:]
+    /// Открытые терминалы без Claude: название → вкладка Herdr.
+    @Published var open: [String: String] = [:]
     /// Полный путь к папке проектов на компьютере.
     private(set) var root = ""
     private(set) var herdrInstalled = false
@@ -60,6 +65,7 @@ final class Mac: ObservableObject {
         pending = nil
         projects = []
         agents = [:]
+        open = [:]
         root = ""
         Task { try? await old?.close() }
     }
