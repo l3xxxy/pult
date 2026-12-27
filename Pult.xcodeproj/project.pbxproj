@@ -1,0 +1,68 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		A00000000000000000000001 /* Pult.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pult.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A00000000000000000000002 /* Pult */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Pult; sourceTree = "<group>"; };
+		A00000000000000000000003 = {isa = PBXGroup; children = (A00000000000000000000002, A00000000000000000000004); sourceTree = "<group>"; };
+		A00000000000000000000004 /* Products */ = {isa = PBXGroup; children = (A00000000000000000000001); name = Products; sourceTree = "<group>"; };
+		A00000000000000000000005 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A00000000000000000000006 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A0000000000000000000000A, A0000000000000000000000B); runOnlyForDeploymentPostprocessing = 0; };
+		A00000000000000000000007 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A0000000000000000000000A = {isa = PBXBuildFile; productRef = A0000000000000000000000C; };
+		A0000000000000000000000B = {isa = PBXBuildFile; productRef = A0000000000000000000000D; };
+		A0000000000000000000000C /* Citadel */ = {isa = XCSwiftPackageProductDependency; package = A0000000000000000000000E; productName = Citadel; };
+		A0000000000000000000000D /* SwiftTerm */ = {isa = XCSwiftPackageProductDependency; package = A0000000000000000000000F; productName = SwiftTerm; };
+		A0000000000000000000000E /* Citadel */ = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/orlandos-nl/Citadel"; requirement = {kind = exactVersion; version = 0.12.0; }; };
+		A0000000000000000000000F /* SwiftTerm */ = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/migueldeicaza/SwiftTerm"; requirement = {kind = exactVersion; version = 1.18.0; }; };
+		A00000000000000000000010 /* Pult */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A00000000000000000000012;
+			buildPhases = (A00000000000000000000005, A00000000000000000000006, A00000000000000000000007);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (A00000000000000000000002);
+			name = Pult;
+			packageProductDependencies = (A0000000000000000000000C, A0000000000000000000000D);
+			productName = Pult;
+			productReference = A00000000000000000000001;
+			productType = "com.apple.product-type.application";
+		};
+		A00000000000000000000011 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1630; };
+			buildConfigurationList = A00000000000000000000013;
+			developmentRegion = ru;
+			hasScannedForEncodings = 0;
+			knownRegions = (ru, Base);
+			mainGroup = A00000000000000000000003;
+			packageReferences = (A0000000000000000000000E, A0000000000000000000000F);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A00000000000000000000004;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (A00000000000000000000010);
+		};
+		A00000000000000000000012 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000014, A00000000000000000000015); defaultConfigurationName = Release; };
+		A00000000000000000000013 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000016, A00000000000000000000017); defaultConfigurationName = Release; };
+		A00000000000000000000014 /* Debug */ = {isa = XCBuildConfiguration; name = Debug; buildSettings = {
+			CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 0.1; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = "Pult-Info.plist";
+			INFOPLIST_KEY_CFBundleDisplayName = "Пульт"; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+			INFOPLIST_KEY_NSMicrophoneUsageDescription = "Чтобы наговаривать запросы голосом"; INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Чтобы превращать речь в текст запроса"; INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Чтобы подключаться к вашему компьютеру";
+			INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+			PRODUCT_BUNDLE_IDENTIFIER = io.katelabs.pult; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; SWIFT_EMIT_LOC_STRINGS = NO; }; };
+		A00000000000000000000015 /* Release */ = {isa = XCBuildConfiguration; name = Release; buildSettings = {
+			CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 0.1; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = "Pult-Info.plist";
+			INFOPLIST_KEY_CFBundleDisplayName = "Пульт"; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+			INFOPLIST_KEY_NSMicrophoneUsageDescription = "Чтобы наговаривать запросы голосом"; INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Чтобы превращать речь в текст запроса"; INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Чтобы подключаться к вашему компьютеру";
+			INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+			PRODUCT_BUNDLE_IDENTIFIER = io.katelabs.pult; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; SWIFT_EMIT_LOC_STRINGS = NO; }; };
+		A00000000000000000000016 /* Debug */ = {isa = XCBuildConfiguration; name = Debug; buildSettings = {
+			SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; ONLY_ACTIVE_ARCH = YES; ENABLE_TESTABILITY = YES; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; DEBUG_INFORMATION_FORMAT = dwarf; CLANG_ENABLE_MODULES = YES; }; };
+		A00000000000000000000017 /* Release */ = {isa = XCBuildConfiguration; name = Release; buildSettings = {
+			SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_COMPILATION_MODE = wholemodule; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; VALIDATE_PRODUCT = YES; CLANG_ENABLE_MODULES = YES; }; };
+	};
+	rootObject = A00000000000000000000011;
+}

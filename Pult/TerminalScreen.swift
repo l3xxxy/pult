@@ -1,0 +1,86 @@
+import SwiftTerm
+import SwiftUI
+
+struct TerminalScreen: View {
+    @EnvironmentObject private var mac: Mac
+    @Environment(\.scenePhase) private var phase
+    @StateObject private var session: TerminalSession
+    @State private var showFiles = UserDefaults.standard.string(forKey: "file") != nil // -file: только для проверки
+
+    init(project: Project) { _session = StateObject(wrappedValue: TerminalSession(project: project)) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TerminalHost(view: session.view)
+                .padding(.horizontal, 4)
+                .overlay { overlay }
+            keys
+            Composer(session: session)
+        }
+        .background(.black)
+        .navigationTitle(session.project.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbar {
+            Button { showFiles = true } label: { Image(systemName: "folder") }.accessibilityLabel("Файлы")
+        }
+        .sheet(isPresented: $showFiles) { FilesView(project: session.project) }
+        .onAppear { session.start(mac) }
+        .onDisappear { session.stop() }
+        .onChange(of: phase) { _, now in
+            if now == .active { session.start(mac) } // после сна телефона связь могла оборваться
+        }
+    }
+
+    @ViewBuilder private var overlay: some View {
+        switch session.state {
+        case .connecting: ProgressView("Подключаюсь…").padding().background(.thinMaterial, in: .rect(cornerRadius: 12))
+        case .live: EmptyView()
+        case .ended(let why):
+            VStack(spacing: 12) {
+                Text(why ?? "Сессия закончилась").multilineTextAlignment(.center)
+                Button("Открыть снова") { session.start(mac) }.buttonStyle(.borderedProminent)
+            }
+            .padding(20)
+            .background(.thinMaterial, in: .rect(cornerRadius: 16))
+            .padding()
+        }
+    }
+
+    /// Клавиши, без которых меню Claude Code не пройти, а на клавиатуре телефона их нет.
+    private var keys: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                key("esc", [27])
+                key("↑", [27, 91, 65])
+                key("↓", [27, 91, 66])
+                key("⏎", [13])
+                key("tab", [9])
+                key("⇧tab", [27, 91, 90])
+                key("ctrl-c", [3])
+                key("/", [47])
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+        }
+        .background(Color(white: 0.09))
+    }
+
+    private func key(_ title: String, _ bytes: [UInt8]) -> some View {
+        Button { session.press(bytes) } label: {
+            Text(title)
+                .font(.callout.monospaced())
+                .frame(minWidth: 44, minHeight: 36)
+                .padding(.horizontal, 4)
+                .background(Color(white: 0.2), in: .rect(cornerRadius: 8))
+        }
+        .foregroundStyle(.white)
+        .disabled(session.state != .live)
+    }
+}
+
+private struct TerminalHost: UIViewRepresentable {
+    let view: TerminalView
+    func makeUIView(context: Context) -> TerminalView { view }
+    func updateUIView(_ uiView: TerminalView, context: Context) {}
+}

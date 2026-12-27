@@ -1,0 +1,203 @@
+import PhotosUI
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Строка сообщения: текст, голос, фото, камера и файлы.
+struct Composer: View {
+    @ObservedObject var session: TerminalSession
+    @EnvironmentObject private var mac: Mac
+    @EnvironmentObject private var drafts: Drafts
+    @StateObject private var dictation = Dictation()
+    @Environment(\.scenePhase) private var phase
+    @State private var beforeDictation = ""
+    @State private var picked: [PhotosPickerItem] = []
+    @State private var showPhotos = false
+    @State private var showCamera = false
+    @State private var showFiles = false
+    @State private var sending = false
+    @State private var asksAnyway = false
+    @State private var problem: String?
+
+    private var project: Project { session.project }
+    private var files: [Attachment] { drafts.files[project.name] ?? [] }
+    private var text: String { (drafts.texts[project.name] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var ready: Bool { !text.isEmpty || !files.isEmpty }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if !files.isEmpty { strip }
+            HStack(alignment: .bottom, spacing: 8) {
+                Menu {
+                    Button { showPhotos = true } label: { Label("Фото", systemImage: "photo") }
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        Button { showCamera = true } label: { Label("Камера", systemImage: "camera") }
+                    }
+                    Button { showFiles = true } label: { Label("Файл", systemImage: "doc") }
+                } label: { circle("plus", Color(white: 0.25)) }
+                    .accessibilityLabel("Прикрепить")
+                TextField(dictation.listening ? "Говорите…" : "Сообщение для Claude", text: drafts.text(project), axis: .vertical)
+                    .lineLimit(1...6)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(Color(white: 0.17), in: .rect(cornerRadius: 20))
+                if sending {
+                    ProgressView().frame(width: 42, height: 42)
+                } else if ready, !dictation.listening {
+                    Button { Task { await send() } } label: { circle("arrow.up", .orange) }
+                        .accessibilityLabel("Отправить")
+                        .disabled(session.state != .live)
+                } else {
+                    Button { dictation.toggle() } label: {
+                        circle(dictation.listening ? "stop.fill" : "mic.fill", dictation.listening ? .red : Color(white: 0.25))
+                    }
+                    .accessibilityLabel(dictation.listening ? "Закончить" : "Наговорить")
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color(white: 0.09))
+        .disabled(sending)
+        .photosPicker(isPresented: $showPhotos, selection: $picked, maxSelectionCount: 10, matching: .images)
+        .onChange(of: picked) { _, items in
+            guard !items.isEmpty else { return }
+            picked = []
+            Task { for i in items { await addPhoto(i) } }
+        }
+        .fullScreenCover(isPresented: $showCamera) {
+            Camera { if let image = $0 { attach(image) } }.ignoresSafeArea()
+        }
+        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true, onCompletion: addFiles)
+        .onChange(of: dictation.listening) { _, on in if on { beforeDictation = text } }
+        .onChange(of: dictation.heard) { _, heard in
+            guard !heard.isEmpty else { return }
+            drafts.set(beforeDictation.isEmpty ? heard : beforeDictation + " " + heard, project)
+        }
+        .onChange(of: phase) { _, now in if now == .background { dictation.stop() } }
+        .onDisappear { dictation.stop() }
+        .onChange(of: dictation.problem) { _, p in if let p { problem = p; dictation.problem = nil } }
+        .alert("Не получилось", isPresented: .init(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+            Button("Понятно") {}
+        } message: { Text(problem ?? "") }
+        .confirmationDialog("Claude ждёт ответа на вопрос", isPresented: $asksAnyway, titleVisibility: .visible) {
+            Button("Всё равно отправить", role: .destructive) { Task { await send(anyway: true) } }
+        } message: {
+            Text("Отправка нажмёт Enter и может согласиться с тем, что сейчас выбрано. Ответьте стрелками и ⏎ над полем.")
+        }
+        #if DEBUG
+        .task { // -say "текст" и -attach photo: проверка без касаний
+            let d = UserDefaults.standard
+            guard d.string(forKey: "say") != nil || d.string(forKey: "attach") != nil else { return }
+            if d.string(forKey: "attach") != nil {
+                let image = UIGraphicsImageRenderer(size: .init(width: 600, height: 400)).image { c in
+                    UIColor.blue.setFill(); c.fill(.init(x: 0, y: 0, width: 600, height: 400))
+                    UIColor.yellow.setFill(); c.cgContext.fillEllipse(in: .init(x: 200, y: 100, width: 200, height: 200))
+                }
+                attach(image)
+                drafts.add(Attachment(name: "заметка 1.txt", data: Data("Кодовое слово: маяк\n".utf8), picture: nil), project)
+            }
+            if let say = d.string(forKey: "say") { drafts.set(say, project) }
+            try? await Task.sleep(for: .seconds(11))
+            if d.string(forKey: "keep") == nil { await send() }
+        }
+        #endif
+    }
+
+    private var strip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(files) { f in
+                    Group {
+                        if let p = f.picture {
+                            Image(uiImage: p).resizable().scaledToFill()
+                        } else {
+                            VStack(spacing: 4) {
+                                Image(systemName: "doc")
+                                Text(f.name).font(.caption2).lineLimit(1).truncationMode(.middle)
+                            }.padding(6)
+                        }
+                    }
+                    .frame(width: 64, height: 64)
+                    .background(Color(white: 0.2))
+                    .clipShape(.rect(cornerRadius: 10))
+                    .overlay(alignment: .topTrailing) {
+                        Button { drafts.remove(f, project) } label: {
+                            Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, .black.opacity(0.7)).padding(3)
+                        }
+                        .accessibilityLabel("Убрать \(f.name)")
+                    }
+                }
+            }
+        }
+    }
+
+    private func circle(_ icon: String, _ color: Color) -> some View {
+        Image(systemName: icon).font(.headline).foregroundStyle(.white)
+            .frame(width: 42, height: 42).background(color, in: .circle)
+    }
+
+    private func send(anyway: Bool = false) async {
+        guard ready, !sending else { return }
+        sending = true
+        defer { sending = false }
+        await mac.refreshAgents()
+        if !anyway, mac.agents[project.name]?.status == .blocked { asksAnyway = true; return }
+        do {
+            try await session.submit(text, files, mac)
+            drafts.clear(project)
+        } catch { problem = Mac.explain(error) } // черновик остаётся
+    }
+
+    private func attach(_ image: UIImage) {
+        if let a = Attachment.photo(image, files.filter(\.isImage).count + 1) { drafts.add(a, project) }
+    }
+
+    private func addPhoto(_ item: PhotosPickerItem) async {
+        guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
+            problem = "Не удалось прочитать фото."
+            return
+        }
+        attach(image)
+    }
+
+    private func addFiles(_ result: Result<[URL], Error>) {
+        do {
+            for url in try result.get() {
+                let open = url.startAccessingSecurityScopedResource()
+                defer { if open { url.stopAccessingSecurityScopedResource() } }
+                let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                guard size <= 50 << 20 else { problem = "«\(url.lastPathComponent)» больше 50 МБ."; continue }
+                let data = try Data(contentsOf: url)
+                if UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true, let image = UIImage(data: data) {
+                    attach(image)
+                } else {
+                    drafts.add(Attachment(name: url.lastPathComponent, data: data, picture: nil), project)
+                }
+            }
+        } catch { problem = error.localizedDescription }
+    }
+}
+
+private struct Camera: UIViewControllerRepresentable {
+    let done: (UIImage?) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func makeCoordinator() -> Delegate { Delegate { done($0); dismiss() } }
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let c = UIImagePickerController()
+        c.sourceType = .camera
+        c.delegate = context.coordinator
+        return c
+    }
+    func updateUIViewController(_ c: UIImagePickerController, context: Context) {}
+
+    final class Delegate: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let done: (UIImage?) -> Void
+        init(_ done: @escaping (UIImage?) -> Void) { self.done = done }
+        func imagePickerController(_ p: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            done(info[.originalImage] as? UIImage)
+        }
+        func imagePickerControllerDidCancel(_ p: UIImagePickerController) { done(nil) }
+    }
+}
