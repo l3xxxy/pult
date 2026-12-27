@@ -44,7 +44,7 @@ You need macOS with Remote Login turned on, Xcode, Claude Code, and Herdr (`brew
 
 The phone must be able to reach the Mac: the same network, or a private one such as Tailscale.
 
-With a free Apple ID the app has to be reinstalled every 7 days.
+With a free Apple ID the app has to be reinstalled every 7 days. To rebuild and install an update, run `tools/install.sh` in a terminal on the Mac itself.
 
 ## Security
 
