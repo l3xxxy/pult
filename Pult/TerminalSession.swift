@@ -12,7 +12,7 @@ final class TerminalSession: NSObject, ObservableObject {
 
     @Published private(set) var state: State = .connecting
     let project: Project
-    let view: TerminalView = WheelTerminal(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
+    let view = WheelTerminal(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
 
     private enum Input { case bytes([UInt8]), resize(cols: Int, rows: Int) }
     private var input: AsyncStream<Input>.Continuation?
@@ -119,7 +119,10 @@ final class TerminalSession: NSObject, ObservableObject {
                         switch chunk {
                         case .stdout(let b), .stderr(let b):
                             let bytes = Array(b.readableBytesView)
-                            await MainActor.run { self.view.feed(byteArray: bytes[...]) }
+                            await MainActor.run {
+                                self.view.feed(byteArray: bytes[...])
+                                self.view.arrived()
+                            }
                         }
                     }
                 }
