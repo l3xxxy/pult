@@ -133,7 +133,7 @@ extension Mac {
                     + "--label \(quoted(tool.label)) --no-focus",
                 Created.self).root
         }
-        if !busy, !tool.line.isEmpty { _ = try await sh("\(Self.herdr) pane run \(quoted(pane.pane)) \(quoted(tool.line))") }
+        if !busy, !tool.line.isEmpty { _ = try await sh("\(Self.herdr) pane run \(quoted(pane.pane)) \(quoted(tool.script))") }
         return pane.terminal
     }
 

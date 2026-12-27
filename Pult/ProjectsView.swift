@@ -56,6 +56,7 @@ struct ProjectsView: View {
                 try? await Task.sleep(for: .seconds(3))
             }
         }
+        .task(id: mac.state == .ready) { if mac.state == .ready { tools.offerLogs(await mac.history()) } }
         #if DEBUG
         .task { // -pair <ссылка из кода>: проверка без касаний
             guard let link = UserDefaults.standard.string(forKey: "pair").flatMap(URL.init(string:)), let i = Invite(link) else { return }

@@ -11,6 +11,10 @@ final class TerminalSession: NSObject, ObservableObject {
     enum State: Equatable { case connecting, live, ended(String?) }
 
     @Published private(set) var state: State = .connecting
+    /// Команда ждёт пароль от связки ключей Mac.
+    @Published var asksPassword = false
+    private(set) var refused = false
+    private var answered = false
     let project: Project
     let view = WheelTerminal(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
 
@@ -90,6 +94,30 @@ final class TerminalSession: NSObject, ObservableObject {
         press([13])
     }
 
+    private func watchPassword() {
+        guard project.tool?.needsKeys == true else { return }
+        let t = view.getTerminal()
+        let end = (0..<t.rows).compactMap { t.getLine(row: $0)?.translateToString(trimRight: true) }
+            .filter { $0.contains { $0 != " " && $0 != "\0" } }.suffix(3).joined()
+            .trimmingCharacters(in: .whitespaces.union(.controlCharacters))
+        let waits = end.contains("password to unlock") && end.hasSuffix(":")
+        if !waits {
+            if end.contains("is not correct") { refused = true }
+            answered = false
+            if asksPassword { asksPassword = false }
+        } else if !answered, !asksPassword {
+            asksPassword = true
+        }
+    }
+
+    /// Пароль уходит прямо в запрос команды `security` на Mac; на телефоне не хранится.
+    func unlock(_ password: String?) {
+        answered = true
+        asksPassword = false
+        refused = false
+        press(password.map { Array($0.utf8) + [13] } ?? [3])
+    }
+
     struct Lost: LocalizedError {
         var errorDescription: String? { "Связь оборвалась до отправки. Черновик сохранён." }
     }
@@ -108,7 +136,7 @@ final class TerminalSession: NSObject, ObservableObject {
     private func launchCommand() -> String {
         if let tool = project.tool {
             let folder = tool.folder == Project.everything ? "" : "/" + quoted(tool.folder)
-            return " cd ~/\(quoted(Mac.folder))\(folder) && clear\n" + (tool.line.isEmpty ? "" : tool.line + "\n")
+            return " cd ~/\(quoted(Mac.folder))\(folder) && clear\n" + (tool.line.isEmpty ? "" : tool.script + "\n")
         }
         let name = String(project.name.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" })
         let plain = openedBefore ? "claude --continue || claude" : "claude"
@@ -141,6 +169,7 @@ final class TerminalSession: NSObject, ObservableObject {
                             await MainActor.run {
                                 self.view.feed(byteArray: bytes[...])
                                 self.view.arrived()
+                                self.watchPassword()
                             }
                         }
                     }

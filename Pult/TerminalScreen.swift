@@ -8,6 +8,7 @@ struct TerminalScreen: View {
     @State private var showFiles = UserDefaults.standard.string(forKey: "file") != nil // -file: только для проверки
 
     @State private var typing = false
+    @State private var password = ""
 
     init(project: Project) { _session = StateObject(wrappedValue: TerminalSession(project: project)) }
 
@@ -30,6 +31,13 @@ struct TerminalScreen: View {
             }
             Button { showFiles = true } label: { Image(systemName: "folder") }.accessibilityLabel("Файлы")
         }
+        .alert(session.refused ? "Пароль не подошёл" : "Пароль от Mac", isPresented: $session.asksPassword) {
+            SecureField("Пароль", text: $password).keyboardType(.asciiCapable) // латиница, даже если включена русская раскладка
+            Button("Открыть") { answer(password) }
+            Button("Отмена", role: .cancel) { answer(nil) }
+        } message: {
+            Text("Команде нужен вход, сохранённый на Mac, а пароли там сейчас заперты. На телефоне пароль не сохранится.")
+        }
         .sheet(isPresented: $showFiles) { FilesView(project: session.project.place) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
@@ -38,6 +46,11 @@ struct TerminalScreen: View {
         .onChange(of: phase) { _, now in
             if now == .active { session.start(mac) } // после сна телефона связь могла оборваться
         }
+    }
+
+    private func answer(_ word: String?) {
+        session.unlock(word)
+        password = ""
     }
 
     @ViewBuilder private var overlay: some View {
