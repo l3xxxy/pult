@@ -1,77 +1,100 @@
 import AVFoundation
-import Speech
 
-/// Речь в текст средствами iOS. Текст попадает в поле, отправляет его человек.
+/// Голос в текст: запись на телефоне, распознавание Whisper на компьютере.
+/// Текст попадает в поле того проекта, где говорили; отправляет его человек.
 @MainActor
 final class Dictation: ObservableObject {
-    @Published private(set) var listening = false
-    @Published private(set) var heard = ""
+    enum Stage { case idle, recording, recognizing }
+
+    @Published private(set) var stage: Stage = .idle
+    @Published private(set) var levels = [CGFloat](repeating: 0, count: 28)
+    @Published private(set) var seconds = 0
     @Published var problem: String?
+    /// Запись, которую не удалось распознать: её можно отправить ещё раз, а не наговаривать заново.
+    @Published private(set) var kept = false
 
-    private let engine = AVAudioEngine()
-    private var request: SFSpeechAudioBufferRecognitionRequest?
-    private var recognition: SFSpeechRecognitionTask?
+    private var recorder: AVAudioRecorder?
+    private var meter: Task<Void, Never>?
+    private static let longest: TimeInterval = 600
+    private let file = FileManager.default.temporaryDirectory.appendingPathComponent("voice-\(UUID().uuidString).wav")
 
-    func toggle() {
-        if listening { stop() } else { Task { await start() } }
-    }
-
-    func stop() {
-        guard listening else { return }
-        engine.stop()
-        engine.inputNode.removeTap(onBus: 0)
-        request?.endAudio()
-        listening = false
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    }
-
-    private func start() async {
-        guard await allowed() else {
-            problem = "Разрешите микрофон и распознавание речи в настройках телефона."
+    func start() async {
+        guard stage == .idle else { return }
+        guard await AVAudioApplication.requestRecordPermission() else {
+            problem = "Разрешите микрофон в настройках телефона."
             return
         }
-        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "ru-RU")), recognizer.isAvailable else {
-            problem = "Распознавание речи сейчас недоступно."
-            return
-        }
-        recognition?.cancel()
-        heard = ""
-        let request = SFSpeechAudioBufferRecognitionRequest()
-        request.shouldReportPartialResults = true
-        request.addsPunctuation = true
-        request.contextualStrings = ["Claude", "коммит", "запушь", "деплой", "Heroku", "pull request"]
-        self.request = request
+        kept = false
         do {
             let audio = AVAudioSession.sharedInstance()
-            try audio.setCategory(.record, mode: .measurement, options: .duckOthers)
+            try audio.setCategory(.record, mode: .default)
             try audio.setActive(true)
-            let format = engine.inputNode.outputFormat(forBus: 0)
-            guard format.sampleRate > 0 else { throw CocoaError(.featureUnsupported) }
-            engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-                request.append(buffer)
-            }
-            engine.prepare()
-            try engine.start()
+            // Whisper слушает именно так: 16 кГц, один канал
+            let r = try AVAudioRecorder(url: file, settings: [
+                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000, AVNumberOfChannelsKey: 1,
+                AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
+            ])
+            r.isMeteringEnabled = true
+            guard r.record(forDuration: Self.longest) else { throw CocoaError(.featureUnsupported) }
+            recorder = r
         } catch {
-            engine.inputNode.removeTap(onBus: 0)
             problem = "Не удалось включить микрофон: \(error.localizedDescription)"
+            release()
             return
         }
-        listening = true
-        recognition = recognizer.recognitionTask(with: request) { [weak self] result, error in
-            Task { @MainActor in
-                guard let self, self.request === request else { return }
-                if let result { self.heard = result.bestTranscription.formattedString }
-                if error != nil || result?.isFinal == true { self.stop() }
+        stage = .recording
+        seconds = 0
+        meter = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(70))
+                guard let self, let r = self.recorder, !Task.isCancelled else { return }
+                r.updateMeters()
+                self.levels.removeFirst()
+                self.levels.append(CGFloat(max(0, (r.averagePower(forChannel: 0) + 50) / 50)))
+                if r.isRecording { self.seconds = Int(r.currentTime) }
             }
         }
     }
 
-    private func allowed() async -> Bool {
-        let speech = await withCheckedContinuation { c in
-            SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0 == .authorized) }
+    func cancel() {
+        guard stage == .recording else { return }
+        stopRecording()
+        try? FileManager.default.removeItem(at: file)
+        stage = .idle
+    }
+
+    /// Заканчивает запись и отдаёт распознанное. Работает и если экран проекта уже закрыли.
+    func finish(_ mac: Mac, _ done: @escaping (String) -> Void) {
+        guard stage == .recording else { return }
+        stopRecording()
+        recognize(mac, done)
+    }
+
+    func recognize(_ mac: Mac, _ done: @escaping (String) -> Void) {
+        stage = .recognizing
+        Task {
+            defer { stage = .idle }
+            do {
+                let text = try await mac.transcribe(Data(contentsOf: file))
+                try? FileManager.default.removeItem(at: file)
+                kept = false
+                if text.isEmpty { problem = "Речи не слышно." } else { done(text) }
+            } catch {
+                kept = true
+                problem = Mac.explain(error)
+            }
         }
-        guard speech else { return false }
-        return await AVAudioApplication.requestRecordPermission()
+    }
+
+    private func stopRecording() {
+        meter?.cancel()
+        recorder?.stop()
+        release()
+    }
+
+    private func release() {
+        recorder = nil
+        levels = levels.map { _ in 0 }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 }

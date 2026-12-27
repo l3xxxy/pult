@@ -9,7 +9,6 @@ struct Composer: View {
     @EnvironmentObject private var drafts: Drafts
     @StateObject private var dictation = Dictation()
     @Environment(\.scenePhase) private var phase
-    @State private var beforeDictation = ""
     @State private var picked: [PhotosPickerItem] = []
     @State private var showPhotos = false
     @State private var showCamera = false
@@ -26,33 +25,7 @@ struct Composer: View {
     var body: some View {
         VStack(spacing: 8) {
             if !files.isEmpty { strip }
-            HStack(alignment: .bottom, spacing: 8) {
-                Menu {
-                    Button { showPhotos = true } label: { Label("Фото", systemImage: "photo") }
-                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                        Button { showCamera = true } label: { Label("Камера", systemImage: "camera") }
-                    }
-                    Button { showFiles = true } label: { Label("Файл", systemImage: "doc") }
-                } label: { circle("plus", Color(white: 0.25)) }
-                    .accessibilityLabel("Прикрепить")
-                TextField(dictation.listening ? "Говорите…" : "Сообщение для Claude", text: drafts.text(project), axis: .vertical)
-                    .lineLimit(1...6)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(Color(white: 0.17), in: .rect(cornerRadius: 20))
-                if sending {
-                    ProgressView().frame(width: 42, height: 42)
-                } else if ready, !dictation.listening {
-                    Button { Task { await send() } } label: { circle("arrow.up", .orange) }
-                        .accessibilityLabel("Отправить")
-                        .disabled(session.state != .live)
-                } else {
-                    Button { dictation.toggle() } label: {
-                        circle(dictation.listening ? "stop.fill" : "mic.fill", dictation.listening ? .red : Color(white: 0.25))
-                    }
-                    .accessibilityLabel(dictation.listening ? "Закончить" : "Наговорить")
-                }
-            }
+            if dictation.stage == .recording { recording } else { message }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -68,16 +41,16 @@ struct Composer: View {
             Camera { if let image = $0 { attach(image) } }.ignoresSafeArea()
         }
         .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true, onCompletion: addFiles)
-        .onChange(of: dictation.listening) { _, on in if on { beforeDictation = text } }
-        .onChange(of: dictation.heard) { _, heard in
-            guard !heard.isEmpty else { return }
-            drafts.set(beforeDictation.isEmpty ? heard : beforeDictation + " " + heard, project)
-        }
-        .onChange(of: phase) { _, now in if now == .background { dictation.stop() } }
-        .onDisappear { dictation.stop() }
+        .onChange(of: phase) { _, now in if now == .background { finishDictation() } }
+        .onDisappear { finishDictation() }
         .onChange(of: dictation.problem) { _, p in if let p { problem = p; dictation.problem = nil } }
         .alert("Не получилось", isPresented: .init(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
-            Button("Понятно") {}
+            if dictation.kept {
+                Button("Распознать ещё раз") { dictation.recognize(mac, heard) }
+                Button("Закрыть", role: .cancel) {}
+            } else {
+                Button("Понятно") {}
+            }
         } message: { Text(problem ?? "") }
         .confirmationDialog("Claude ждёт ответа на вопрос", isPresented: $asksAnyway, titleVisibility: .visible) {
             Button("Всё равно отправить", role: .destructive) { Task { await send(anyway: true) } }
@@ -85,6 +58,15 @@ struct Composer: View {
             Text("Отправка нажмёт Enter и может согласиться с тем, что сейчас выбрано. Ответьте стрелками и ⏎ над полем.")
         }
         #if DEBUG
+        .task { // -voice <wav>: распознавание без микрофона
+            guard let path = UserDefaults.standard.string(forKey: "voice") else { return }
+            do {
+                let wav = try Data(contentsOf: URL(fileURLWithPath: path)), began = Date()
+                let words = try await mac.transcribe(wav)
+                print("VOICE \(String(format: "%.1f", Date().timeIntervalSince(began))) s: \(words)")
+                heard(words)
+            } catch { print("VOICE \(Mac.explain(error))") }
+        }
         .task { // -say "текст" и -attach photo: проверка без касаний
             let d = UserDefaults.standard
             guard d.string(forKey: "say") != nil || d.string(forKey: "attach") != nil else { return }
@@ -101,6 +83,60 @@ struct Composer: View {
             if d.string(forKey: "keep") == nil { await send() }
         }
         #endif
+    }
+
+    private var message: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            Menu {
+                Button { showPhotos = true } label: { Label("Фото", systemImage: "photo") }
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button { showCamera = true } label: { Label("Камера", systemImage: "camera") }
+                }
+                Button { showFiles = true } label: { Label("Файл", systemImage: "doc") }
+            } label: { circle("plus", Color(white: 0.25)) }
+                .accessibilityLabel("Прикрепить")
+            TextField(dictation.stage == .recognizing ? "Распознаю…" : "Сообщение для Claude", text: drafts.text(project), axis: .vertical)
+                .lineLimit(1...6)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Color(white: 0.17), in: .rect(cornerRadius: 20))
+            if sending || dictation.stage == .recognizing {
+                ProgressView().frame(width: 42, height: 42)
+            } else {
+                Button { Task { await dictation.start() } } label: { circle("mic.fill", Color(white: 0.25)) }
+                    .accessibilityLabel("Наговорить")
+                if ready {
+                    Button { Task { await send() } } label: { circle("arrow.up", .orange) }
+                        .accessibilityLabel("Отправить")
+                        .disabled(session.state != .live)
+                }
+            }
+        }
+    }
+
+    private var recording: some View {
+        HStack(spacing: 8) {
+            Button { dictation.cancel() } label: { circle("xmark", Color(white: 0.25)) }.accessibilityLabel("Отменить запись")
+            HStack(spacing: 3) {
+                ForEach(Array(dictation.levels.enumerated()), id: \.offset) { _, level in
+                    Capsule().fill(.orange).frame(width: 3, height: 4 + 26 * level)
+                }
+                Spacer(minLength: 6)
+                Text(String(format: "%d:%02d", dictation.seconds / 60, dictation.seconds % 60))
+                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 42)
+            .background(Color(white: 0.17), in: .capsule)
+            Button { finishDictation() } label: { circle("checkmark", .orange) }.accessibilityLabel("Закончить запись")
+        }
+    }
+
+    private func finishDictation() { dictation.finish(mac, heard) }
+
+    /// Дописывает к тому, что уже набрано.
+    private func heard(_ words: String) {
+        drafts.set(text.isEmpty ? words : text + " " + words, project)
     }
 
     private var strip: some View {

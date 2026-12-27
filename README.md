@@ -10,6 +10,7 @@ Claude Code on your Mac, driven from your iPhone. A native SwiftUI app that conn
 - Opens Claude Code in a terminal. [Herdr](https://herdr.dev) keeps it running on the Mac when the phone disconnects.
 - Sends text, voice, photos and files, with a separate draft for each project.
 - Shows the results: documents, HTML pages and sites running on the Mac's `localhost`.
+- Turns speech into text with Whisper on the Mac. Recordings go only to the Mac and are deleted after recognition.
 - Pairs by QR code.
 
 ## Security
@@ -22,6 +23,7 @@ You need macOS with Remote Login turned on, Xcode 16.3 or later, Claude Code, an
 
 1. Open `Pult.xcodeproj`, choose your signing team and run the app.
 2. On the Mac, run `tools/pair.swift` and scan the code.
+3. For dictation, run `tools/whisper.sh` on the Mac. It installs [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and downloads a 574 MB model.
 
 The phone must be able to reach the Mac: the same network, or a private one such as Tailscale.
 
