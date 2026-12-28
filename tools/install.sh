@@ -20,6 +20,7 @@ for d in json.load(sys.stdin)["result"]["devices"]:
         print(h["udid"]); break')
 [ -n "$phone" ] || { echo "iPhone не найден. Подключите его кабелем и разблокируйте." >&2; exit 1; }
 
+tools/speech.sh
 echo "Собираю, это может занять несколько минут…"
 mkdir -p build
 # Metal исключён: терминал рисует без него, а отдельный компонент Xcode не нужен

@@ -1,6 +1,6 @@
 import AVFoundation
 
-/// Голос в текст: запись на телефоне, распознавание Whisper на компьютере.
+/// Голос в текст: запись на телефоне, распознавание здесь же, без сети.
 /// Текст попадает в поле того проекта, где говорили; отправляет его человек.
 @MainActor
 final class Dictation: ObservableObject {
@@ -29,7 +29,7 @@ final class Dictation: ObservableObject {
             let audio = AVAudioSession.sharedInstance()
             try audio.setCategory(.record, mode: .default)
             try audio.setActive(true)
-            // Whisper слушает именно так: 16 кГц, один канал
+            // модель слушает именно так: 16 кГц, один канал
             let r = try AVAudioRecorder(url: file, settings: [
                 AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000, AVNumberOfChannelsKey: 1,
                 AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
@@ -64,18 +64,18 @@ final class Dictation: ObservableObject {
     }
 
     /// Заканчивает запись и отдаёт распознанное. Работает и если экран проекта уже закрыли.
-    func finish(_ mac: Mac, _ done: @escaping (String) -> Void) {
+    func finish(_ names: [String], _ done: @escaping (String) -> Void) {
         guard stage == .recording else { return }
         stopRecording()
-        recognize(mac, done)
+        recognize(names, done)
     }
 
-    func recognize(_ mac: Mac, _ done: @escaping (String) -> Void) {
+    func recognize(_ names: [String], _ done: @escaping (String) -> Void) {
         stage = .recognizing
         Task {
             defer { stage = .idle }
             do {
-                let text = try await mac.transcribe(Data(contentsOf: file))
+                let text = try await Speech.transcribe(file, names: names)
                 try? FileManager.default.removeItem(at: file)
                 kept = false
                 if text.isEmpty { problem = "Речи не слышно." } else { done(text) }

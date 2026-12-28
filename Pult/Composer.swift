@@ -47,7 +47,7 @@ struct Composer: View {
         .onChange(of: dictation.problem) { _, p in if let p { problem = p; dictation.problem = nil } }
         .alert("Не получилось", isPresented: .init(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             if dictation.kept {
-                Button("Распознать ещё раз") { dictation.recognize(mac, heard) }
+                Button("Распознать ещё раз") { dictation.recognize(names, heard) }
                 Button("Закрыть", role: .cancel) {}
             } else {
                 Button("Понятно") {}
@@ -62,8 +62,8 @@ struct Composer: View {
         .task { // -voice <wav>: распознавание без микрофона
             guard let path = UserDefaults.standard.string(forKey: "voice") else { return }
             do {
-                let wav = try Data(contentsOf: URL(fileURLWithPath: path)), began = Date()
-                let words = try await mac.transcribe(wav)
+                let began = Date()
+                let words = try await Speech.transcribe(URL(fileURLWithPath: path), names: names)
                 print("VOICE \(String(format: "%.1f", Date().timeIntervalSince(began))) s: \(words)")
                 heard(words)
             } catch { print("VOICE \(Mac.explain(error))") }
@@ -136,7 +136,9 @@ struct Composer: View {
         }
     }
 
-    private func finishDictation() { dictation.finish(mac, heard) }
+    private func finishDictation() { dictation.finish(names, heard) }
+    /// Названия проектов подсказывают модели, как их писать.
+    private var names: [String] { Array(mac.projects.map(\.name).filter { $0 != Project.everything }.prefix(12)) }
 
     /// Дописывает к тому, что уже набрано.
     private func heard(_ words: String) {

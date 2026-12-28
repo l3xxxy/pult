@@ -30,7 +30,7 @@ Start a task by voice, watch Claude work, open the result. Your Mac does the wor
 - **All your projects.** Lists the projects in a folder on the Mac and shows where Claude is working, waiting for you or done.
 - **Keeps going without you.** [Herdr](https://herdr.dev) keeps Claude running on the Mac when the phone disconnects. Come back to the same conversation.
 - **Terminal and saved commands.** Open a plain shell, or save a command such as a log tail and start it with one tap.
-- **Voice.** Speech becomes text with Whisper on the Mac. Recordings go only to the Mac and are deleted after recognition.
+- **Voice.** Speech becomes text on the phone itself with [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR), Telegram's speech model. Works offline; recordings never leave the phone and are deleted after recognition.
 - **Photos and files.** Send Claude a photo or a document. Each project has its own unsent draft.
 - **Results.** Opens documents, HTML pages and sites running on the Mac's `localhost`.
 - **Pairing by QR code.** No keys to copy by hand.
@@ -39,9 +39,11 @@ Start a task by voice, watch Claude work, open the result. Your Mac does the wor
 
 You need macOS with Remote Login turned on, Xcode, Claude Code, and Herdr (`brew install herdr`).
 
-1. Open `Pult.xcodeproj`, choose your signing team and run the app on your iPhone. If Xcode asks for the Metal toolchain, run `xcodebuild -downloadComponent MetalToolchain`.
-2. On the Mac, run `tools/pair.swift` and scan the code.
-3. For dictation, run `tools/whisper.sh` on the Mac. It installs [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and downloads a 574 MB model. Dictation is set to Russian; change `-l ru` and the hint in `Pult/Speech.swift` for another language.
+1. Run `tools/speech.sh`. It downloads the speech model (34 MB) that goes into the app.
+2. Open `Pult.xcodeproj`, choose your signing team and run the app on your iPhone. If Xcode asks for the Metal toolchain, run `xcodebuild -downloadComponent MetalToolchain`.
+3. On the Mac, run `tools/pair.swift` and scan the code.
+
+Dictation is set to Russian. The model also knows English and Ukrainian: change `"ru"` and the hint in `Pult/Speech.swift`.
 
 The phone must be able to reach the Mac: the same network, or a private one such as Tailscale.
 
@@ -57,8 +59,8 @@ Builds with Xcode 27.3 and runs on an iPhone 16 Pro Max. Young project: expect r
 
 ## Built with
 
-[SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) for the terminal, [Citadel](https://github.com/orlandos-nl/Citadel) for SSH, [Herdr](https://herdr.dev) and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on the Mac.
+[SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) for the terminal, [Citadel](https://github.com/orlandos-nl/Citadel) for SSH, [TinyASR](https://github.com/dkaraush/tinyasr) for speech, [Herdr](https://herdr.dev) on the Mac.
 
 ## License
 
-[MIT](LICENSE)
+The code in this repository is [MIT](LICENSE). TinyASR in `Vendor` is [GPL-3.0](Vendor/TinyASR-LICENSE), unmodified and built by `tools/tinyasr.sh`, so the built app as a whole falls under GPL-3.0.
